@@ -1,0 +1,111 @@
+name: MOHA Windows verification
+on:
+  push:
+    branches: [feature/arabic-localization-rtl]
+  workflow_dispatch:
+concurrency:
+  group: moha-verify-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'MohamedAbdulsalam-Organization/MOHA-KinetikNotes'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: '10.0.x'
+      - name: Test core and compile WPF
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet --info
+          dotnet run --project tests/Core.Tests/Core.Tests.csproj -c Release
+          if ($LASTEXITCODE) { throw 'Core tests failed.' }
+          dotnet build KinetikNotes.csproj -c Release
+          if ($LASTEXITCODE) { throw 'WPF build failed.' }
+      - name: Build and verify both portable ZIPs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP ('moha-' + $env:GITHUB_RUN_ID + '-' + $env:GITHUB_RUN_ATTEMPT))).FullName
+          $out = (New-Item -ItemType Directory -Path (Join-Path $root 'artifacts')).FullName
+          Add-Content $env:GITHUB_ENV "MOHA_ROOT=$root"
+          Add-Content $env:GITHUB_ENV "MOHA_ARTIFACTS=$out"
+          $versions = [xml](Get-Content KinetikNotes.csproj -Raw)
+          $productVersion = [string](@($versions.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ })[0])
+          if ($productVersion -notmatch '^[0-9]+\.[0-9]+\.[0-9]+(?:[-.][0-9A-Za-z.-]+)?$') { throw 'Missing or malformed application version.' }
+          foreach ($variant in @('framework-dependent', 'self-contained')) {
+            $publish = Join-Path $root $variant
+            $value = ($variant -eq 'self-contained').ToString().ToLowerInvariant()
+            dotnet publish KinetikNotes.csproj -c Release -r win-x64 --self-contained $value -p:PublishSingleFile=true -p:DebugType=none -o $publish
+            if ($LASTEXITCODE) { throw "$variant publish failed." }
+            $app = Join-Path $publish 'MOHA-KinetikNotes.exe'
+            if (-not (Test-Path $app -PathType Leaf)) { throw "MOHA executable missing in $variant." }
+            Copy-Item LICENSE, README.md -Destination $publish
+            Copy-Item docs/release/third-party -Destination $publish -Recurse
+            if (Test-Path docs/user-guide) { Copy-Item docs/user-guide -Destination $publish -Recurse }
+            if (Test-Path docs/release/Release-Notes-AR.md) { Copy-Item docs/release/Release-Notes-AR.md -Destination $publish }
+            $files = @(Get-ChildItem -LiteralPath $publish -File -Recurse)
+            if ($files | Where-Object { $_.Name -match '(^settings\.json$|^error\.log$|\.(pdb|user|pfx|snk)$)' }) { throw 'Forbidden development/privacy files in package.' }
+            $manifest = foreach ($file in $files) {
+              $relative = [IO.Path]::GetRelativePath($publish, $file.FullName).Replace('\','/')
+              [ordered]@{ path = $relative; sha256 = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash }
+            }
+            $signature = (Get-AuthenticodeSignature -FilePath $app).Status.ToString()
+            [ordered]@{ variant = $variant; commit = $env:GITHUB_SHA; version = $productVersion; signature = $signature; files = @($manifest) } |
+              ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $publish 'release-manifest.json') -Encoding utf8
+            $archiveName = 'MOHA-KinetikNotes-v' + $productVersion + '-' + $env:GITHUB_SHA.Substring(0,8) + '-win-x64-' + $variant + '.zip'
+            $zip = Join-Path $out $archiveName
+            Compress-Archive -Path (Join-Path $publish '*') -DestinationPath $zip
+            $expanded = Join-Path $root ('expanded-' + $variant)
+            Expand-Archive -LiteralPath $zip -DestinationPath $expanded
+            foreach ($entry in $manifest) {
+              $path = Join-Path $expanded $entry.path
+              if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or (Get-FileHash -LiteralPath $path).Hash -ne $entry.sha256) {
+                throw "ZIP missing or corrupt file: $($entry.path)"
+              }
+            }
+            $exeHash = (Get-FileHash -LiteralPath $app -Algorithm SHA256).Hash
+            $zipHash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash
+            @("$zipHash  $archiveName", "$exeHash  $variant/MOHA-KinetikNotes.exe") |
+              Set-Content -LiteralPath ($zip + '.sha256') -Encoding ascii
+            "$variant SHA-256: $zipHash; executable signature: $signature" >> $env:GITHUB_STEP_SUMMARY
+          }
+      - name: Attempt isolated GUI smoke from both extracted packages
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Get-Process -Name explorer -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq (Get-Process -Id $PID).SessionId })) {
+            'GUI smoke: Blocked (no interactive Explorer desktop in the runner session); not a pass.' >> $env:GITHUB_STEP_SUMMARY
+            return
+          }
+          foreach ($variant in @('framework-dependent', 'self-contained')) {
+            $app = Join-Path $env:MOHA_ROOT ('expanded-' + $variant + '/MOHA-KinetikNotes.exe')
+            $smoke = Join-Path $env:MOHA_ROOT ('smoke-' + $variant)
+            $evidence = (New-Item -ItemType Directory -Path (Join-Path $env:MOHA_ARTIFACTS ('gui-' + $variant))).FullName
+            $p = Start-Process -FilePath $app -ArgumentList ('--self-test "' + $smoke + '"') -PassThru
+            try {
+              if (-not $p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; throw "$variant GUI smoke timed out." }
+              if ($p.ExitCode -ne 0) { throw "$variant GUI smoke exited $($p.ExitCode)." }
+              if (-not (Test-Path (Join-Path $smoke 'selftest.log'))) { throw 'Missing self-test log.' }
+              if (-not (Get-ChildItem (Join-Path $smoke 'shots') -Filter '*.png' -File)) { throw 'Missing WPF render artifacts.' }
+              "GUI smoke $variant passed; visual acceptance still requires image review." >> $env:GITHUB_STEP_SUMMARY
+            } finally {
+              if (Test-Path (Join-Path $smoke 'selftest.log')) { Copy-Item (Join-Path $smoke 'selftest.log') -Destination $evidence }
+              if (Test-Path (Join-Path $smoke 'shots')) { Copy-Item (Join-Path $smoke 'shots') -Destination $evidence -Recurse }
+            }
+          }
+      - name: Save validation artifacts, not a public release
+        if: always() && env.MOHA_ARTIFACTS != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: MOHA-KinetikNotes-windows-x64
+          path: ${{ env.MOHA_ARTIFACTS }}
+          if-no-files-found: warn
+          retention-days: 14

@@ -49,7 +49,7 @@ namespace KinetikNotes.Core
 
         public static bool IsDue(DateTime? remind, DateTime now) => remind.HasValue && remind.Value <= now;
 
-        static readonly Regex QuickRx = new Regex(@"(?<![\w@])@(?:(?<date>\d{4}-\d{2}-\d{2})|(?<tom>tomorrow))?(?:[ ]?(?<time>\d{1,2}:\d{2}))?(?=$|[\s.,;!?])", RegexOptions.IgnoreCase | RegexOptions.Multiline);
+        static readonly Regex QuickRx = new Regex(@"(?<![\w@])@(?:(?<date>\d{4}-\d{2}-\d{2})|(?<tom>tomorrow|غد(?:ًا|اً|ا)))?(?:[ ]?(?<time>\d{1,2}:\d{2}))?(?=$|[\s.,;!?،؛؟])", RegexOptions.IgnoreCase | RegexOptions.Multiline);
 
         /// <summary>
         /// Finds a quick reminder typed into a note: "@14:30" (today, or tomorrow if that's passed), "@tomorrow",
@@ -64,13 +64,13 @@ namespace KinetikNotes.Core
                 bool hasDate = m.Groups["date"].Success, tomorrow = m.Groups["tom"].Success, hasTime = m.Groups["time"].Success;
                 if (!hasDate && !tomorrow && !hasTime) continue;
                 var day = now.Date;
-                if (hasDate && !DateTime.TryParseExact(m.Groups["date"].Value, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out day)) continue;
+                if (hasDate && !DateTime.TryParseExact(AsciiDigits(m.Groups["date"].Value), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out day)) continue;
                 if (tomorrow) day = now.Date.AddDays(1);
                 var time = new TimeSpan(9, 0, 0);
                 if (hasTime)
                 {
-                    var parts = m.Groups["time"].Value.Split(':');
-                    int h = int.Parse(parts[0]), min = int.Parse(parts[1]);
+                    var parts = AsciiDigits(m.Groups["time"].Value).Split(':');
+                    if (!int.TryParse(parts[0], out int h) || !int.TryParse(parts[1], out int min)) continue;
                     if (h > 23 || min > 59) continue;
                     time = new TimeSpan(h, min, 0);
                 }
@@ -82,6 +82,13 @@ namespace KinetikNotes.Core
             }
             return null;
         }
+
+        public static string AsciiDigits(string value) => new string(value.Select(c => c switch
+        {
+            >= '٠' and <= '٩' => (char)('0' + c - '٠'),
+            >= '۰' and <= '۹' => (char)('0' + c - '۰'),
+            _ => c
+        }).ToArray());
 
         public static string Describe(DateTime when, DateTime now)
         {
@@ -147,13 +154,16 @@ namespace KinetikNotes.Core
 
     public static class Search
     {
+        // Search normalization is deliberately not written back to Markdown.
+        static string SearchText(string value) => Regex.Replace(value, "[\u0640\u064B-\u0652\u0670]", "");
         /// <summary>Every word has to appear in the title, text, tags or folder.</summary>
         public static bool Matches(NoteDocument d, string relativePath, string query)
         {
             var words = (query ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
             if (words.Length == 0) return true;
             var hay = d.Title + "\n" + d.Plain + "\n" + string.Join(" ", d.Tags.Select(t => "#" + t)) + "\n" + relativePath + "\n" + d.Attach;
-            return words.All(w => hay.IndexOf(w.TrimStart('#'), StringComparison.CurrentCultureIgnoreCase) >= 0);
+            var indexed = SearchText(hay);
+            return words.All(w => indexed.IndexOf(SearchText(w.TrimStart('#')), StringComparison.OrdinalIgnoreCase) >= 0);
         }
     }
 

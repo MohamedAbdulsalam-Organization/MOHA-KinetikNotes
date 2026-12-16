@@ -80,10 +80,10 @@ namespace KinetikNotes
             r["OnAccent"] = B(lum > 0.5 ? C(11, 11, 10) : C(242, 240, 234));
             r["Selection"] = B(Color.FromArgb(0x60, t.Accent.R, t.Accent.G, t.Accent.B));
             r["Desktop"] = B(t.Light ? Mix(page, C(0, 0, 0), 0.12) : Mix(page, C(255, 255, 255), 0.04));
-            r["DisplayFont"] = new FontFamily(t.Display);
-            r["TitleFont"] = new FontFamily(t.Title);
-            r["BodyFont"] = new FontFamily(t.Body);
-            r["MonoFont"] = new FontFamily(t.Label);
+            r["DisplayFont"] = new FontFamily(Loc.Arabic ? t.Display + ", Segoe UI, Arial" : t.Display);
+            r["TitleFont"] = new FontFamily(Loc.Arabic ? t.Title + ", Segoe UI, Arial" : t.Title);
+            r["BodyFont"] = new FontFamily(Loc.Arabic ? t.Body + ", Segoe UI, Arial" : t.Body);
+            r["MonoFont"] = new FontFamily(Loc.Arabic ? t.Label + ", Segoe UI, Arial" : t.Label);
         }
 
         public static string Hex(Color c) => "#" + c.R.ToString("X2") + c.G.ToString("X2") + c.B.ToString("X2");

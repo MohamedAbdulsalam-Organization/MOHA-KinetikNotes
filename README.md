@@ -1,3 +1,9 @@
+# MOHA-KinetikNotes
+
+Arabic-first derivative of [Kinetik Notes](https://github.com/WastedDesigner/KinetikNotes), distributed under the upstream GPL license. Localization preview; Windows visual and editor acceptance are tracked separately from builds. [دليل المستخدم بالعربية](docs/user-guide/User-Guide-AR.md) · [البناء والتحقق](docs/development/Build-and-Run-AR.md) · [حالة التنفيذ](docs/localization/IMPLEMENTATION-STATUS.md). The original README follows for upstream feature reference; its screenshots are not evidence of the Arabic version.
+
+---
+
 # Kinetik Notes: Markdown sticky notes for the Windows desktop
 
 [![Latest release](https://img.shields.io/github/v/release/WastedDesigner/KinetikNotes?label=download)](../../releases/latest)

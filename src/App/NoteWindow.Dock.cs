@@ -363,17 +363,17 @@ namespace KinetikNotes
         {
             if (IsDocked)
             {
-                var un = new MenuItem { Header = "Unpin from " + edge + " edge" };
+                var un = new MenuItem { Header = Loc.Arabic ? "إلغاء التثبيت على الحافة" : "Unpin from " + edge + " edge" };
                 un.Click += (s, e) => Undock();
                 return un;
             }
-            var m = new MenuItem { Header = "Pin to screen edge" };
-            m.Items.Add(Menus.Item("Nearest edge", () => Dock(NearestEdge())));
+            var m = new MenuItem { Header = Loc.Get("Pin to screen edge") };
+            m.Items.Add(Menus.Item(Loc.Get("Nearest edge"), () => Dock(NearestEdge())));
             m.Items.Add(new Separator());
             foreach (var e in Edges)
             {
                 var where = e;
-                m.Items.Add(Menus.Item(char.ToUpper(e[0]) + e.Substring(1), () => Dock(where)));
+                m.Items.Add(Menus.Item(Loc.Arabic ? e switch { "left" => "يسار", "right" => "يمين", "top" => "أعلى", _ => "أسفل" } : char.ToUpperInvariant(e[0]) + e.Substring(1), () => Dock(where)));
             }
             return m;
         }

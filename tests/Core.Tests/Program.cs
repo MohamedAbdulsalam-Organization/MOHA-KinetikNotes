@@ -24,6 +24,7 @@ static class Program
         try
         {
             Parsing();
+            ArabicNotes(root);
             Edits();
             Files(root);
             Store(root);
@@ -35,6 +36,27 @@ static class Program
         finally { try { Directory.Delete(root, true); } catch (IOException) { } }
         Console.WriteLine($"{passed} passed, {failed} failed");
         return failed == 0 ? 0 : 1;
+    }
+
+    static void ArabicNotes(string root)
+    {
+        var mixed = "# ١٢ ملاحظة ERPNext v16\n\n- [ ] جرّب PO-2026-00145 #مشاريع\n";
+        var raw = "---\nunknown: قيمة\n---\n" + mixed;
+        var note = NoteDocument.Parse(raw, "يومي");
+        Check(note.ResolveDirection() == NoteDirection.RightToLeft, "Arabic first strong after numbers");
+        Check(NoteDocument.FirstStrongDirection("ERPNext مراجعة") == NoteDirection.LeftToRight, "Latin first strong");
+        Check(NoteDocument.FirstStrongDirection("١٢٪ …") == null, "neutral text");
+        Check(note.Tags.Contains("مشاريع"), "Unicode inline tag");
+        Check(Search.Matches(note, "مَلفّ/يومي.md", "ملف مشاريع erpnext"), "Arabic search with diacritics");
+        var old = NoteDocument.SetMeta(raw, NoteDocument.DirectionKey, "ltr");
+        var forced = NoteDocument.Parse(old, "يومي");
+        Check(forced.ResolveDirection() == NoteDirection.LeftToRight && forced.Body == note.Body && forced.Meta["unknown"] == "قيمة", "explicit direction keeps body and unknown metadata");
+        var path = SafeFile.CreateNew(root, "ملاحظات الاختبار", old);
+        Check(File.ReadAllText(path) == old, "Arabic file round trip");
+        var now = new DateTime(2026, 12, 16, 8, 0, 0);
+        Check(Reminders.ParseQuick("اختبار @غدًا 9:00", now, out var cleaned) == now.Date.AddDays(1).AddHours(9) && cleaned == "اختبار", "Arabic tomorrow");
+        Check(Reminders.ParseQuick("اختبار @١٤:٣٠", now, out _) == now.Date.AddHours(14).AddMinutes(30), "Arabic-Indic time");
+        Check(Reminders.ParseQuick("info@example.com @٢٥:٠٠", now, out _) == null, "guard invalid reminders and email");
     }
 
     static void Parsing()

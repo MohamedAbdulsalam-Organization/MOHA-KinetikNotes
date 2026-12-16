@@ -26,6 +26,7 @@ namespace KinetikNotes
         public LibraryWindow(NoteManager manager)
         {
             InitializeComponent();
+            Shell.FlowDirection = Loc.Flow;
             mgr = manager;
             VersionText.Text = "v" + App.Version;
             mgr.NotesChanged += OnNotesChanged;
@@ -42,6 +43,10 @@ namespace KinetikNotes
         }
 
         void OnNotesChanged() => Dispatcher.BeginInvoke(new Action(Refresh));
+
+        static FlowDirection DirectionFor(NoteDocument note, string text) =>
+            (note.Direction == NoteDirection.Auto ? NoteDocument.FirstStrongDirection(text) ?? note.ResolveDirection() : note.Direction)
+            == NoteDirection.RightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
 
         Brush R(string key) => (Brush)FindResource(key);
 
@@ -83,13 +88,13 @@ namespace KinetikNotes
             var list = mgr.Notes.Where(Passes)
                 .OrderByDescending(n => mgr.IsDue(n.Key)).ThenByDescending(n => n.Doc.Pinned).ThenByDescending(n => n.Modified).ToList();
             CountText.Text = list.Count.ToString();
-            PageTitle.Text = (filter.StartsWith("folder:") ? filter.Substring(7) : filter.StartsWith("tag:") ? "#" + filter.Substring(4) : Filters.First(f => f.Id == filter).Name).ToUpperInvariant();
+            PageTitle.Text = (filter.StartsWith("folder:") ? filter.Substring(7) : filter.StartsWith("tag:") ? "#" + filter.Substring(4) : Loc.Get(Filters.First(f => f.Id == filter).Name)).ToUpperInvariant();
             if (selected != null && mgr.Get(selected) == null) selected = null;
             if (selected == null && list.Count > 0) selected = list[0].Key;
             Rows.Children.Clear();
             foreach (var n in list) Rows.Children.Add(Row(n));
             EmptyText.Visibility = list.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            EmptyText.Text = mgr.Notes.Count == 0 ? "No notes yet. Press “+ New note”, or Ctrl+Alt+Space from anywhere." : "No notes match.";
+            EmptyText.Text = mgr.Notes.Count == 0 ? Loc.Get("No notes yet. Press “+ New note”, or Ctrl+Alt+Space from anywhere.") : Loc.Get("No notes match.");
             ShowDetail();
         }
 
@@ -99,7 +104,7 @@ namespace KinetikNotes
             foreach (var f in Filters)
             {
                 if (f.Id == "pinned" && Count("pinned") == 0) continue;
-                LibraryNav.Children.Add(NavButton(f.Name, Count(f.Id).ToString(), f.Id));
+                LibraryNav.Children.Add(NavButton(Loc.Get(f.Name), Count(f.Id).ToString(), f.Id));
             }
             FolderNav.Children.Clear();
             var folders = mgr.Notes.Where(n => n.Folder.Length > 0).GroupBy(n => n.Folder.Split('/')[0], StringComparer.OrdinalIgnoreCase).OrderBy(g => g.Key).ToList();
@@ -165,11 +170,11 @@ namespace KinetikNotes
             var dot = new Border { Width = 8, Height = 8, Background = Palette.Brush(d.Color), Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
             DockPanel.SetDock(dot, Dock.Left);
             tl.Children.Add(dot);
-            tl.Children.Add(new TextBlock { Text = d.Title, FontWeight = FontWeights.SemiBold, Foreground = R("Ink"), TextTrimming = TextTrimming.CharacterEllipsis });
+            tl.Children.Add(new TextBlock { Text = d.Title, FlowDirection = DirectionFor(d, d.Title), FontWeight = FontWeights.SemiBold, Foreground = R("Ink"), TextTrimming = TextTrimming.CharacterEllipsis });
             title.Children.Add(tl);
-            var preview = d.Tasks > 0 ? $"{d.DoneTasks} of {d.Tasks} done" + (d.Preview(60).Length > 0 ? " · " + d.Preview(60) : "") : d.Preview(90);
+            var preview = d.Tasks > 0 ? Loc.Format("{0} of {1} done", d.DoneTasks, d.Tasks) + (d.Preview(60).Length > 0 ? " · " + d.Preview(60) : "") : d.Preview(90);
             if (n.Folder.Length > 0) preview = n.Folder + (preview.Length > 0 ? " · " + preview : "");
-            if (preview.Length > 0) title.Children.Add(new TextBlock { Text = preview, Foreground = R("Muted"), FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis });
+            if (preview.Length > 0) title.Children.Add(new TextBlock { Text = preview, FlowDirection = DirectionFor(d, d.Preview(90)), Foreground = R("Muted"), FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis });
             Grid.SetColumn(title, 1);
             g.Children.Add(title);
 
@@ -196,13 +201,13 @@ namespace KinetikNotes
         {
             var d = n.Doc;
             string text; bool solid = false;
-            if (mgr.IsDue(n.Key)) { text = "Due now"; solid = true; }
-            else if (d.Remind.HasValue) text = "Remind " + Reminders.Describe(d.Remind.Value, DateTime.Now);
-            else if (d.Attach.Length > 0) text = "Attached";
-            else if (mgr.GroupSize(n.Key) > 1) text = "Group · " + mgr.GroupSize(n.Key);
-            else if (mgr.Place(n.Key).Visible && mgr.Place(n.Key).Edge.Length > 0) text = "On " + mgr.Place(n.Key).Edge + " edge";
-            else if (mgr.Place(n.Key).Visible) text = mgr.Place(n.Key).Rolled ? "Rolled up" : "On desktop";
-            else text = "In library";
+            if (mgr.IsDue(n.Key)) { text = Loc.Get("Due now"); solid = true; }
+            else if (d.Remind.HasValue) text = Loc.Get("Remind ") + Loc.DescribeReminder(d.Remind.Value, DateTime.Now);
+            else if (d.Attach.Length > 0) text = Loc.Get("Attached");
+            else if (mgr.GroupSize(n.Key) > 1) text = Loc.Get("Group · ") + mgr.GroupSize(n.Key);
+            else if (mgr.Place(n.Key).Visible && mgr.Place(n.Key).Edge.Length > 0) text = Loc.Format("On {0} edge", Loc.Get(mgr.Place(n.Key).Edge));
+            else if (mgr.Place(n.Key).Visible) text = mgr.Place(n.Key).Rolled ? Loc.Get("Rolled up") : Loc.Get("On desktop");
+            else text = Loc.Get("In library");
             return new Border
             {
                 BorderThickness = new Thickness(1), BorderBrush = solid ? R("Accent") : R("Line3"), Background = solid ? R("Accent") : Brushes.Transparent,
@@ -215,9 +220,9 @@ namespace KinetikNotes
         {
             var now = DateTime.Now;
             if (t.Date == now.Date) return t.ToString("HH:mm");
-            if (t.Date == now.Date.AddDays(-1)) return "Yesterday";
-            if (t > now.AddDays(-6)) return t.ToString("ddd");
-            return t.ToString("d MMM");
+            if (t.Date == now.Date.AddDays(-1)) return Loc.Get("Yesterday");
+            if (t > now.AddDays(-6)) return t.ToString("ddd", Loc.DisplayCulture);
+            return t.ToString("d MMM", Loc.DisplayCulture);
         }
 
         public void Select(string key)
@@ -237,7 +242,7 @@ namespace KinetikNotes
             var n = selected != null ? mgr.Get(selected) : null;
             if (n == null)
             {
-                Detail.Children.Add(new TextBlock { Text = "Select a note to see its settings.", Foreground = R("Muted"), TextWrapping = TextWrapping.Wrap });
+                Detail.Children.Add(new TextBlock { Text = Loc.Get("Select a note to see its settings."), Foreground = R("Muted"), TextWrapping = TextWrapping.Wrap });
                 return;
             }
             var d = n.Doc;
@@ -250,15 +255,16 @@ namespace KinetikNotes
             cs.Children.Add(new Border { Height = 3, Background = Palette.Brush(d.Color) });
             var inner = new StackPanel { Margin = new Thickness(14) };
             inner.Children.Add(new TextBlock { Text = "N°" + place.Number.ToString("00") + (n.Folder.Length > 0 ? " · " + n.Folder : ""), Style = (Style)FindResource("Mono"), Margin = new Thickness(0, 0, 0, 6) });
-            inner.Children.Add(new TextBlock { Text = d.Title.ToUpperInvariant(), Style = (Style)FindResource("Condensed"), FontSize = 22, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
+            inner.Children.Add(new TextBlock { Text = d.Title, FlowDirection = DirectionFor(d, d.Title), Style = (Style)FindResource("Condensed"), FontSize = 22, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
             var lines = d.Plain.Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0 && x != d.Title).Take(6);
-            inner.Children.Add(new TextBlock { Text = string.Join("\n", lines), Foreground = R("Ink2"), FontSize = 14, TextWrapping = TextWrapping.Wrap, FontFamily = NoteStyle.Family(d.Font) ?? (FontFamily)FindResource("BodyFont") });
+            foreach (var line in lines)
+                inner.Children.Add(new TextBlock { Text = line, FlowDirection = DirectionFor(d, line), Foreground = R("Ink2"), FontSize = 14, TextWrapping = TextWrapping.Wrap, FontFamily = NoteStyle.Family(d.Font) ?? (FontFamily)FindResource("BodyFont") });
             cs.Children.Add(inner);
             card.Child = cs;
             Detail.Children.Add(card);
 
             // Colour
-            Detail.Children.Add(Label("Colour"));
+            Detail.Children.Add(Label(Loc.Get("Colour")));
             var swatches = new WrapPanel { Margin = new Thickness(0, 4, 0, 12) };
             foreach (var c in NoteDocument.Colours)
             {
@@ -269,13 +275,13 @@ namespace KinetikNotes
                     Width = 26, Height = 26, Margin = new Thickness(0, 0, 8, 0), Background = Palette.Brush(c), BorderThickness = new Thickness(on ? 2 : 1),
                     BorderBrush = on ? R("AccentText") : R("Line3"), Style = (Style)FindResource("KButton"), Padding = new Thickness(0), MinHeight = 0, ToolTip = Palette.Label(c),
                 };
-                System.Windows.Automation.AutomationProperties.SetName(sw, c + " colour");
+                System.Windows.Automation.AutomationProperties.SetName(sw, c + Loc.Get(" colour"));
                 sw.Click += (s, e) => mgr.SetMeta(key, "color", name == "white" ? null : name);
                 swatches.Children.Add(sw);
             }
             Detail.Children.Add(swatches);
             var style = new WrapPanel { Margin = new Thickness(0, 0, 0, 14) };
-            foreach (var (title, items) in new[] { ("Background…", NoteStyle.ColourItems(mgr, key, d, true)), ("Typeface…", NoteStyle.FontItems(mgr, key, d)) })
+            foreach (var (title, items) in new[] { (Loc.Get("Background…"), NoteStyle.ColourItems(mgr, key, d, true)), (Loc.Get("Typeface…"), NoteStyle.FontItems(mgr, key, d)) })
             {
                 var list = items;
                 var btn = SmallButton(title, () => { });
@@ -289,25 +295,25 @@ namespace KinetikNotes
             }
             Detail.Children.Add(style);
 
-            Detail.Children.Add(Toggle("Show on desktop", place.Visible, v => mgr.SetVisible(key, v)));
-            Detail.Children.Add(Toggle("Always on top", d.OnTop, v => mgr.SetMeta(key, "ontop", v ? "true" : null)));
-            Detail.Children.Add(Toggle("Lock (no moving or editing)", d.Locked, v => mgr.SetMeta(key, "locked", v ? "true" : null)));
-            Detail.Children.Add(Toggle("Pinned to the top of lists", d.Pinned, v => mgr.SetMeta(key, "pinned", v ? "true" : null)));
+            Detail.Children.Add(Toggle(Loc.Get("Show on desktop"), place.Visible, v => mgr.SetVisible(key, v)));
+            Detail.Children.Add(Toggle(Loc.Get("Always on top"), d.OnTop, v => mgr.SetMeta(key, "ontop", v ? "true" : null)));
+            Detail.Children.Add(Toggle(Loc.Get("Lock (no moving or editing)"), d.Locked, v => mgr.SetMeta(key, "locked", v ? "true" : null)));
+            Detail.Children.Add(Toggle(Loc.Get("Pinned to the top of lists"), d.Pinned, v => mgr.SetMeta(key, "pinned", v ? "true" : null)));
 
-            Detail.Children.Add(ActionRow("Reminder", d.Remind.HasValue ? Reminders.Describe(d.Remind.Value, DateTime.Now) + (d.Repeat.Length > 0 ? " · " + d.Repeat : "") : "None",
+            Detail.Children.Add(ActionRow(Loc.Get("Reminder"), d.Remind.HasValue ? Loc.DescribeReminder(d.Remind.Value, DateTime.Now) + (d.Repeat.Length > 0 ? " · " + Loc.Repeat(d.Repeat) : "") : Loc.Get("None"),
                 () => new ReminderDialog(mgr, key) { Owner = this }.ShowDialog()));
-            Detail.Children.Add(ActionRow("Attached to", d.Attach.Length > 0 ? AttachRule.Describe(d.Attach) : "Nothing",
+            Detail.Children.Add(ActionRow(Loc.Get("Attached to"), d.Attach.Length > 0 ? AttachRule.Describe(d.Attach) : Loc.Get("Nothing"),
                 () => new AttachDialog(mgr, key) { Owner = this }.ShowDialog()));
-            if (d.Tags.Count > 0) Detail.Children.Add(InfoRow("Tags", string.Join("  ", d.Tags.Select(t => "#" + t))));
-            Detail.Children.Add(new TextBlock { Text = "Saved as Markdown · " + n.Path, Style = (Style)FindResource("Mono"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 16, 0, 16) });
+            if (d.Tags.Count > 0) Detail.Children.Add(InfoRow(Loc.Get("Tags"), string.Join("  ", d.Tags.Select(t => "#" + t))));
+            Detail.Children.Add(new TextBlock { Text = Loc.Get("Saved as Markdown · ") + n.Path, Style = (Style)FindResource("Mono"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 16, 0, 16) });
 
             var buttons = new WrapPanel();
-            buttons.Children.Add(SmallButton("Show it", () => mgr.Focus(key), "AccentButton"));
-            buttons.Children.Add(SmallButton("Open in editor", () => mgr.OpenExternally(key)));
-            buttons.Children.Add(SmallButton("Show in Explorer", () => mgr.ShowInExplorer(key)));
-            buttons.Children.Add(SmallButton("Delete…", () =>
+            buttons.Children.Add(SmallButton(Loc.Get("Show it"), () => mgr.Focus(key), "AccentButton"));
+            buttons.Children.Add(SmallButton(Loc.Get("Open in editor"), () => mgr.OpenExternally(key)));
+            buttons.Children.Add(SmallButton(Loc.Get("Show in Explorer"), () => mgr.ShowInExplorer(key)));
+            buttons.Children.Add(SmallButton(Loc.Get("Delete…"), () =>
             {
-                if (MessageBox.Show(this, "Delete “" + d.Title + "”?\n\nThe file is moved to the .kinetik-recovery folder beside it.", "Kinetik Notes", MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK)
+                if (MessageBox.Show(this, Loc.Get("Delete “") + d.Title + Loc.Get("”?\n\nThe file is moved to the .kinetik-recovery folder beside it."), Loc.Get("Kinetik Notes"), MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK)
                     mgr.Delete(key);
             }));
             Detail.Children.Add(buttons);
@@ -331,7 +337,7 @@ namespace KinetikNotes
             sp.Children.Add(new TextBlock { Text = label, Foreground = R("Ink") });
             sp.Children.Add(new TextBlock { Text = value, Style = (Style)FindResource("Mono"), Foreground = R("AccentText"), TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 3, 8, 0) });
             g.Children.Add(sp);
-            var b = SmallButton("Change…", change);
+            var b = SmallButton(Loc.Get("Change…"), change);
             b.Margin = new Thickness(0);
             Grid.SetColumn(b, 1);
             g.Children.Add(b);

@@ -53,7 +53,7 @@ namespace KinetikNotes
             return b;
         }
 
-        public static string Label(string name) => name == "white" ? "Plain" : name[0] == '#' ? name.ToUpperInvariant() : char.ToUpper(name[0]) + name.Substring(1);
+        public static string Label(string name) => name == "white" ? Loc.Get("Plain") : name[0] == '#' ? name.ToUpperInvariant() : Loc.Get(char.ToUpperInvariant(name[0]) + name.Substring(1));
     }
 
     /// <summary>Typefaces a note can use, and the colour, background and typeface menus shared by the note and the library.</summary>
@@ -105,8 +105,8 @@ namespace KinetikNotes
             void Set(string? v) => mgr.SetMeta(key, meta, v == null ? null : v[0] == '#' ? "\"" + v + "\"" : v);
             if (bg)
             {
-                items.Add(Menus.Item("Match the colour", () => Set(null), isChecked: current == null));
-                items.Add(Menus.Item("No tint", () => Set("none"), isChecked: current == "none"));
+                items.Add(Menus.Item(Loc.Get("Match the colour"), () => Set(null), isChecked: current == null));
+                items.Add(Menus.Item(Loc.Get("No tint"), () => Set("none"), isChecked: current == "none"));
                 items.Add(new Separator());
             }
             foreach (var c in NoteDocument.Colours)
@@ -117,7 +117,7 @@ namespace KinetikNotes
                 item.Header = Swatch(Palette.Label(c), c == "white" ? null : c);
                 items.Add(item);
             }
-            var custom = Menus.Item("Custom…", () => { var v = Custom(current); if (v != null) Set(v); }, isChecked: current != null && current[0] == '#');
+            var custom = Menus.Item(Loc.Get("Custom…"), () => { var v = Custom(current); if (v != null) Set(v); }, isChecked: current != null && current[0] == '#');
             items.Add(new Separator());
             items.Add(custom);
             return items;
@@ -125,7 +125,7 @@ namespace KinetikNotes
 
         public static List<Control> FontItems(NoteManager mgr, string key, NoteDocument d)
         {
-            var items = new List<Control> { Menus.Item("Theme default", () => mgr.SetMeta(key, "font", null), isChecked: string.IsNullOrEmpty(d.Font)), new Separator() };
+            var items = new List<Control> { Menus.Item(Loc.Get("Theme default"), () => mgr.SetMeta(key, "font", null), isChecked: string.IsNullOrEmpty(d.Font)), new Separator() };
             foreach (var f in Fonts())
             {
                 var name = f;
@@ -176,16 +176,16 @@ namespace KinetikNotes
                         lastBlank = true;
                         continue;
                     case LineKind.Heading:
-                        list.Add(Text(l.Text, l.Level <= 1 ? size + 6 : l.Level == 2 ? size + 3 : size + 1, true, new Thickness(0, list.Count == 0 ? 0 : 6, 0, 4)));
+                        list.Add(Text(l.Text, l.Level <= 1 ? size + 6 : l.Level == 2 ? size + 3 : size + 1, true, new Thickness(0, list.Count == 0 ? 0 : 6, 0, 4), note.Doc.Direction));
                         break;
                     case LineKind.Task:
-                        list.Add(Task(l, size, toggle, locked));
+                        list.Add(Task(l, size, toggle, locked, note.Doc.Direction));
                         break;
                     case LineKind.Bullet:
-                        list.Add(Bullet(l, size));
+                        list.Add(Bullet(l, size, note.Doc.Direction));
                         break;
                     case LineKind.Quote:
-                        var q = Text(l.Text, size, false, new Thickness(12, 2, 0, 2));
+                        var q = Text(l.Text, size, false, new Thickness(12, 2, 0, 2), note.Doc.Direction);
                         ((TextBlock)q).Foreground = R("Ink2");
                         ((TextBlock)q).FontStyle = FontStyles.Italic;
                         list.Add(q);
@@ -195,7 +195,7 @@ namespace KinetikNotes
                         {
                             Background = R("Well"),
                             Padding = new Thickness(8, 1, 8, 1),
-                            Child = new TextBlock { Text = l.Text, FontFamily = F("CodeFont"), FontSize = size - 1.5, Foreground = R("Ink2"), TextWrapping = TextWrapping.Wrap }
+                            Child = new TextBlock { Text = l.Text, FlowDirection = FlowDirection.LeftToRight, FontFamily = F("CodeFont"), FontSize = size - 1.5, Foreground = R("Ink2"), TextWrapping = TextWrapping.Wrap }
                         });
                         break;
                     case LineKind.Image:
@@ -205,7 +205,7 @@ namespace KinetikNotes
                         list.Add(new Border { Height = 1, Background = R("Line2"), Margin = new Thickness(0, 6, 0, 6) });
                         break;
                     default:
-                        list.Add(Text(l.Text, size, false, new Thickness(0, 1, 0, 1)));
+                        list.Add(Text(l.Text, size, false, new Thickness(0, 1, 0, 1), note.Doc.Direction));
                         break;
                 }
                 lastBlank = false;
@@ -214,7 +214,7 @@ namespace KinetikNotes
             return list;
         }
 
-        static UIElement Task(NoteLine l, double size, Action<int> toggle, bool locked)
+        static UIElement Task(NoteLine l, double size, Action<int> toggle, bool locked, NoteDirection mode)
         {
             var box = new Border
             {
@@ -223,9 +223,9 @@ namespace KinetikNotes
                 Background = l.Done ? R("Ink") : Brushes.Transparent, VerticalAlignment = VerticalAlignment.Top,
             };
             if (l.Done) box.Child = new Path { Data = Geometry.Parse("M2,6 L5,9 L10,2.5"), Stroke = R("Panel"), StrokeThickness = 2 };
-            var text = Text(l.Text, size, false, new Thickness(0));
+            var text = Text(l.Text, size, false, new Thickness(0), mode);
             if (l.Done) { ((TextBlock)text).Foreground = R("Muted"); ((TextBlock)text).TextDecorations = TextDecorations.Strikethrough; }
-            var row = new DockPanel { Margin = new Thickness(l.Indent * 22, 3, 0, 3), LastChildFill = true };
+            var row = new DockPanel { FlowDirection = ContentFlow(mode, l.Text), Margin = new Thickness(l.Indent * 22, 3, 0, 3), LastChildFill = true };
             DockPanel.SetDock(box, Dock.Left);
             row.Children.Add(box);
             row.Children.Add(text);
@@ -242,13 +242,13 @@ namespace KinetikNotes
             return b;
         }
 
-        static UIElement Bullet(NoteLine l, double size)
+        static UIElement Bullet(NoteLine l, double size, NoteDirection mode)
         {
-            var row = new DockPanel { Margin = new Thickness(l.Indent * 22, 2, 0, 2) };
+            var row = new DockPanel { FlowDirection = ContentFlow(mode, l.Text), Margin = new Thickness(l.Indent * 22, 2, 0, 2) };
             var dot = new Border { Width = 5, Height = 5, Background = R("Muted"), Margin = new Thickness(2, size * 0.55, 12, 0), VerticalAlignment = VerticalAlignment.Top };
             DockPanel.SetDock(dot, Dock.Left);
             row.Children.Add(dot);
-            row.Children.Add(Text(l.Text, size, false, new Thickness(0)));
+            row.Children.Add(Text(l.Text, size, false, new Thickness(0), mode));
             return row;
         }
 
@@ -268,7 +268,7 @@ namespace KinetikNotes
                     bmp.UriSource = new Uri(path);
                     bmp.EndInit();
                     bmp.Freeze();
-                    var img = new Image { Source = bmp, Stretch = Stretch.Uniform, MaxHeight = 320, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 4), Cursor = Cursors.Hand, ToolTip = "Click to open" };
+                    var img = new Image { Source = bmp, Stretch = Stretch.Uniform, MaxHeight = 320, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 4), Cursor = Cursors.Hand, ToolTip = Loc.Arabic ? "انقر للفتح" : "Click to open" };
                     img.MouseLeftButtonUp += (s, e) => NoteManager.Shell(path);
                     return img;
                 }
@@ -281,11 +281,15 @@ namespace KinetikNotes
             };
         }
 
-        static readonly Regex InlineRx = new Regex(@"\*\*(?<b>.+?)\*\*|__(?<b>.+?)__|(?<![\w*])\*(?<i>[^*\s][^*]*?)\*(?!\w)|(?<![\w_])_(?<i>[^_\s][^_]*?)_(?!\w)|`(?<c>[^`]+)`|~~(?<s>.+?)~~|\[(?<lt>[^\]]+)\]\((?<lu>[^)\s]+)\)|\[\[(?<w>[^\]|]+)\|?(?<wa>[^\]]*)\]\]|(?<url>https?://[^\s)>\]]+)|(?<tag>(?<![\w&/#])#[A-Za-z][\w/-]*)");
+        static readonly Regex InlineRx = new Regex(@"\*\*(?<b>.+?)\*\*|__(?<b>.+?)__|(?<![\w*])\*(?<i>[^*\s][^*]*?)\*(?!\w)|(?<![\w_])_(?<i>[^_\s][^_]*?)_(?!\w)|`(?<c>[^`]+)`|~~(?<s>.+?)~~|\[(?<lt>[^\]]+)\]\((?<lu>[^)\s]+)\)|\[\[(?<w>[^\]|]+)\|?(?<wa>[^\]]*)\]\]|(?<url>https?://[^\s)>\]]+)|(?<tag>(?<![\w&/#])#[\p{L}][\p{L}\p{M}\p{Nd}_/-]*)");
 
-        static UIElement Text(string s, double size, bool heading, Thickness margin)
+        static FlowDirection ContentFlow(NoteDirection mode, string value) =>
+            (mode == NoteDirection.Auto ? NoteDocument.FirstStrongDirection(NoteDocument.Strip(value)) : mode)
+                == NoteDirection.RightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+
+        static UIElement Text(string s, double size, bool heading, Thickness margin, NoteDirection mode)
         {
-            var tb = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = margin, Foreground = R("Ink"), FontSize = size, LineHeight = Math.Round(size * 1.45) };
+            var tb = new TextBlock { FlowDirection = ContentFlow(mode, s), TextWrapping = TextWrapping.Wrap, Margin = margin, Foreground = R("Ink"), FontSize = size, LineHeight = Math.Round(size * 1.45) };
             if (heading)
             {
                 tb.FontFamily = curFont ?? F("TitleFont");
@@ -300,11 +304,11 @@ namespace KinetikNotes
                 if (m.Index > at) tb.Inlines.Add(new Run(s.Substring(at, m.Index - at)));
                 if (m.Groups["b"].Success) tb.Inlines.Add(new Bold(new Run(m.Groups["b"].Value)));
                 else if (m.Groups["i"].Success) tb.Inlines.Add(new Italic(new Run(m.Groups["i"].Value)));
-                else if (m.Groups["c"].Success) tb.Inlines.Add(new Run(m.Groups["c"].Value) { FontFamily = F("CodeFont"), FontSize = size - 1.5, Foreground = R("Highlight") });
+                else if (m.Groups["c"].Success) tb.Inlines.Add(new Run(m.Groups["c"].Value) { FlowDirection = FlowDirection.LeftToRight, FontFamily = F("CodeFont"), FontSize = size - 1.5, Foreground = R("Highlight") });
                 else if (m.Groups["s"].Success) tb.Inlines.Add(new Run(m.Groups["s"].Value) { TextDecorations = TextDecorations.Strikethrough, Foreground = R("Muted") });
                 else if (m.Groups["lt"].Success) tb.Inlines.Add(Link(m.Groups["lt"].Value, m.Groups["lu"].Value));
                 else if (m.Groups["w"].Success) tb.Inlines.Add(new Run(m.Groups["wa"].Value.Length > 0 ? m.Groups["wa"].Value : m.Groups["w"].Value) { Foreground = R("Highlight") });
-                else if (m.Groups["url"].Success) tb.Inlines.Add(Link(m.Groups["url"].Value, m.Groups["url"].Value));
+                else if (m.Groups["url"].Success) tb.Inlines.Add(Link(m.Groups["url"].Value, m.Groups["url"].Value, true));
                 else if (m.Groups["tag"].Success) tb.Inlines.Add(new Run(m.Groups["tag"].Value) { FontFamily = F("MonoFont"), FontSize = size - 1, Foreground = R("Muted") });
                 at = m.Index + m.Length;
             }
@@ -312,16 +316,17 @@ namespace KinetikNotes
             return tb;
         }
 
-        static Inline Link(string text, string url)
+        static Inline Link(string text, string url, bool literal = false)
         {
             var link = new Hyperlink(new Run(text)) { Foreground = R("Highlight"), TextDecorations = TextDecorations.Underline };
+            if (literal) link.FlowDirection = FlowDirection.LeftToRight;
             if (!url.Contains(":"))
             {
                 // A file or folder beside the note, such as one added by drag and drop.
                 var rel = Uri.UnescapeDataString(url).Trim('<', '>');
                 string path;
                 try { path = System.IO.Path.GetFullPath(System.IO.Path.Combine(curDir, rel)); } catch (ArgumentException) { return link; }
-                if (System.IO.File.Exists(path) || System.IO.Directory.Exists(path)) { link.ToolTip = "Open " + System.IO.Path.GetFileName(path); link.Click += (s, e) => NoteManager.Shell(path); }
+                if (System.IO.File.Exists(path) || System.IO.Directory.Exists(path)) { link.ToolTip = Loc.Get("Open ") + System.IO.Path.GetFileName(path); link.Click += (s, e) => NoteManager.Shell(path); }
                 return link;
             }
             if (Uri.TryCreate(url, UriKind.Absolute, out var u) && (u.Scheme == "http" || u.Scheme == "https" || u.Scheme == "mailto" || u.Scheme == "obsidian"))
@@ -364,7 +369,7 @@ namespace KinetikNotes
     <Rule color=""Bold"">\*\*[^*\n]+\*\*</Rule>
     <Rule color=""Italic"">(?&lt;![\w*])\*[^*\s][^*\n]*\*</Rule>
     <Rule color=""Link"">!?\[[^\]\n]*\]\([^)\n]*\)|\[\[[^\]\n]+\]\]|https?://\S+</Rule>
-    <Rule color=""Tag"">(?&lt;![\w&amp;/#])\#[A-Za-z][\w/-]*</Rule>
+    <Rule color=""Tag"">(?&lt;![\w&amp;/#])\#[\p{{L}}][\p{{L}}\p{{M}}\p{{Nd}}_/-]*</Rule>
   </RuleSet>
 </SyntaxDefinition>";
             using (var reader = System.Xml.XmlReader.Create(new System.IO.StringReader(xshd)))
