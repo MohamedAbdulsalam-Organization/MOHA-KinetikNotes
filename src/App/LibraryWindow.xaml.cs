@@ -44,6 +44,10 @@ namespace KinetikNotes
 
         void OnNotesChanged() => Dispatcher.BeginInvoke(new Action(Refresh));
 
+        static FlowDirection DirectionFor(NoteDocument note, string text) =>
+            (note.Direction == NoteDirection.Auto ? NoteDocument.FirstStrongDirection(text) ?? note.ResolveDirection() : note.Direction)
+            == NoteDirection.RightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+
         Brush R(string key) => (Brush)FindResource(key);
 
         // ------------------------------------------------------------------ list
@@ -166,11 +170,11 @@ namespace KinetikNotes
             var dot = new Border { Width = 8, Height = 8, Background = Palette.Brush(d.Color), Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
             DockPanel.SetDock(dot, Dock.Left);
             tl.Children.Add(dot);
-            tl.Children.Add(new TextBlock { Text = d.Title, FontWeight = FontWeights.SemiBold, Foreground = R("Ink"), TextTrimming = TextTrimming.CharacterEllipsis });
+            tl.Children.Add(new TextBlock { Text = d.Title, FlowDirection = DirectionFor(d, d.Title), FontWeight = FontWeights.SemiBold, Foreground = R("Ink"), TextTrimming = TextTrimming.CharacterEllipsis });
             title.Children.Add(tl);
             var preview = d.Tasks > 0 ? Loc.Format("{0} of {1} done", d.DoneTasks, d.Tasks) + (d.Preview(60).Length > 0 ? " · " + d.Preview(60) : "") : d.Preview(90);
             if (n.Folder.Length > 0) preview = n.Folder + (preview.Length > 0 ? " · " + preview : "");
-            if (preview.Length > 0) title.Children.Add(new TextBlock { Text = preview, Foreground = R("Muted"), FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis });
+            if (preview.Length > 0) title.Children.Add(new TextBlock { Text = preview, FlowDirection = DirectionFor(d, d.Preview(90)), Foreground = R("Muted"), FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis });
             Grid.SetColumn(title, 1);
             g.Children.Add(title);
 
@@ -251,9 +255,10 @@ namespace KinetikNotes
             cs.Children.Add(new Border { Height = 3, Background = Palette.Brush(d.Color) });
             var inner = new StackPanel { Margin = new Thickness(14) };
             inner.Children.Add(new TextBlock { Text = "N°" + place.Number.ToString("00") + (n.Folder.Length > 0 ? " · " + n.Folder : ""), Style = (Style)FindResource("Mono"), Margin = new Thickness(0, 0, 0, 6) });
-            inner.Children.Add(new TextBlock { Text = d.Title.ToUpperInvariant(), Style = (Style)FindResource("Condensed"), FontSize = 22, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
+            inner.Children.Add(new TextBlock { Text = d.Title, FlowDirection = DirectionFor(d, d.Title), Style = (Style)FindResource("Condensed"), FontSize = 22, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
             var lines = d.Plain.Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0 && x != d.Title).Take(6);
-            inner.Children.Add(new TextBlock { Text = string.Join("\n", lines), Foreground = R("Ink2"), FontSize = 14, TextWrapping = TextWrapping.Wrap, FontFamily = NoteStyle.Family(d.Font) ?? (FontFamily)FindResource("BodyFont") });
+            foreach (var line in lines)
+                inner.Children.Add(new TextBlock { Text = line, FlowDirection = DirectionFor(d, line), Foreground = R("Ink2"), FontSize = 14, TextWrapping = TextWrapping.Wrap, FontFamily = NoteStyle.Family(d.Font) ?? (FontFamily)FindResource("BodyFont") });
             cs.Children.Add(inner);
             card.Child = cs;
             Detail.Children.Add(card);

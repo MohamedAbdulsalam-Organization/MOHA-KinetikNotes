@@ -169,8 +169,8 @@ namespace KinetikNotes
             text.FlowDirection = FlowDirection.LeftToRight;
             text.TextChanged += (_, _) =>
             {
-                if (NoteDocument.FirstStrongDirection(text.Text) is NoteDirection direction)
-                    text.FlowDirection = direction == NoteDirection.RightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+                text.FlowDirection = NoteDocument.FirstStrongDirection(text.Text) == NoteDirection.RightToLeft
+                    ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
             };
             sp.Children.Add(text);
 

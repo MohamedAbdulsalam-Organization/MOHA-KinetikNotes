@@ -558,12 +558,11 @@ namespace KinetikNotes
             m.Items.Add(Menus.Item(Loc.Get("Edit"), () => BeginEdit(false), "Enter", enabled: !d.Locked));
             NoteStyle.AddTo(m, mgr, NoteKey, d);
             m.FlowDirection = Loc.Flow;
-            var direction = new MenuItem { Header = Loc.Arabic ? "اتجاه النص" : "Text direction", IsEnabled = !d.Locked };
+            var direction = new MenuItem { Header = Loc.Arabic ? "اتجاه النص" : "Text direction", IsEnabled = !d.Locked && !editing };
             void AddDirection(NoteDirection mode, string ar, string en) =>
                 direction.Items.Add(Menus.Item(Loc.Arabic ? ar : en, () =>
                 {
-                    if (editing) EndEdit();
-                    if (note.Doc.Locked || note.Doc.Direction == mode) return;
+                    if (editing || note.Doc.Locked || note.Doc.Direction == mode) return;
                     mgr.SetMeta(NoteKey, NoteDocument.DirectionKey, mode switch
                     { NoteDirection.RightToLeft => "rtl", NoteDirection.LeftToRight => "ltr", _ => null });
                 }, isChecked: d.Direction == mode));
