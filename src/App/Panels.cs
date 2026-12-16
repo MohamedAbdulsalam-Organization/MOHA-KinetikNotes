@@ -97,7 +97,6 @@ namespace KinetikNotes
             ResizeMode = ResizeMode.NoResize;
             SizeToContent = SizeToContent.Height;
             Width = width + 20;
-            FlowDirection = Loc.Flow;
             ShowInTaskbar = false;
             UseLayoutRounding = true;
             FontFamily = (FontFamily)Application.Current.FindResource("BodyFont");
@@ -116,7 +115,7 @@ namespace KinetikNotes
             dock.Children.Add(Body);
             var card = new Border
             {
-                Background = Ui.R("Panel"), BorderBrush = Ui.R("Line2"), BorderThickness = new Thickness(1), Child = dock,
+                Background = Ui.R("Panel"), BorderBrush = Ui.R("Line2"), BorderThickness = new Thickness(1), Child = dock, FlowDirection = Loc.Flow,
                 Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 24, ShadowDepth = 8, Direction = 270, Opacity = 0.55, Color = Colors.Black },
             };
             Frame = new Grid { Margin = new Thickness(10) };
@@ -153,7 +152,7 @@ namespace KinetikNotes
             colour = mgr.Settings.DefaultColour;
             if (mgr.Settings.QuickNoteHotkey)
             {
-                var keys = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(16, 0, 0, 0) };
+                var keys = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(16, 0, 0, 0), FlowDirection = FlowDirection.LeftToRight };
                 foreach (var k in new[] { "Ctrl", "Alt", "Space" })
                     keys.Children.Add(new Border { BorderBrush = Ui.R("Line3"), BorderThickness = new Thickness(1), Padding = new Thickness(5, 3, 5, 3), Margin = new Thickness(0, 0, 4, 0), Child = Ui.Mono(k, Ui.R("Ink2")) });
                 HeaderContent.Children.Add(keys);

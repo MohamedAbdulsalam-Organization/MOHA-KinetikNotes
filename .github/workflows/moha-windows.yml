@@ -2,9 +2,10 @@ name: MOHA Windows verification
 on:
   push:
     branches: [feature/arabic-localization-rtl]
-  pull_request:
-    branches: [main]
   workflow_dispatch:
+concurrency:
+  group: moha-verify-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:

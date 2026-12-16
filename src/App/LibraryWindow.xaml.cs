@@ -26,7 +26,7 @@ namespace KinetikNotes
         public LibraryWindow(NoteManager manager)
         {
             InitializeComponent();
-            FlowDirection = Loc.Flow;
+            Shell.FlowDirection = Loc.Flow;
             mgr = manager;
             VersionText.Text = "v" + App.Version;
             mgr.NotesChanged += OnNotesChanged;

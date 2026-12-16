@@ -7,6 +7,7 @@
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="48" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
     </WindowChrome.WindowChrome>
+    <Grid>
     <Grid x:Name="Shell">
         <Grid.RowDefinitions>
             <RowDefinition Height="48"/>
@@ -116,5 +117,6 @@
                 <StackPanel x:Name="SettingsPanel" Margin="24,20,24,32" MaxWidth="760" HorizontalAlignment="Left"/>
             </ScrollViewer>
         </Grid>
+    </Grid>
     </Grid>
 </Window>
