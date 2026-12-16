@@ -4,9 +4,12 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Text;
 
 namespace KinetikNotes.Core
 {
+    public enum NoteDirection { Auto, RightToLeft, LeftToRight }
+
     public enum LineKind { Text, Heading, Bullet, Task, Quote, Code, Image, Rule, Blank }
 
     public sealed class NoteLine
@@ -26,6 +29,35 @@ namespace KinetikNotes.Core
     /// </summary>
     public sealed class NoteDocument
     {
+        public const string DirectionKey = "moha-direction";
+        public NoteDirection Direction { get; private set; }
+
+        public static NoteDirection? FirstStrongDirection(string text)
+        {
+            foreach (var rune in text.EnumerateRunes())
+            {
+                int n = rune.Value;
+                if (n is 0x200F or 0x061C) return NoteDirection.RightToLeft;
+                if (n == 0x200E) return NoteDirection.LeftToRight;
+                if (!Rune.IsLetter(rune)) continue;
+                return n is (>= 0x0590 and <= 0x08FF) or (>= 0xFB1D and <= 0xFDFF)
+                    or (>= 0xFE70 and <= 0xFEFF) or (>= 0x1EE00 and <= 0x1EEFF)
+                    ? NoteDirection.RightToLeft : NoteDirection.LeftToRight;
+            }
+            return null;
+        }
+
+        public NoteDirection ResolveDirection()
+        {
+            if (Direction != NoteDirection.Auto) return Direction;
+            foreach (var line in Lines)
+            {
+                if (line.Kind is LineKind.Code or LineKind.Image) continue;
+                if (FirstStrongDirection(Strip(line.Text)) is NoteDirection strong) return strong;
+            }
+            return FirstStrongDirection(Title) ?? NoteDirection.LeftToRight;
+        }
+
         public string Title = "";
         public string? Color, Bg, Font; // Bg: null follows Color, "none", or a colour
         public bool Pinned, OnTop, Locked, HideUntilReminder;
@@ -50,7 +82,7 @@ namespace KinetikNotes.Core
         static readonly Regex BulletRx = new Regex(@"^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$");
         static readonly Regex HeadingRx = new Regex(@"^(#{1,6})\s+(.*)$");
         static readonly Regex ImageRx = new Regex(@"^\s*!\[([^\]]*)\]\(([^)]+)\)\s*$");
-        static readonly Regex TagRx = new Regex(@"(?<![\w&/#])#([A-Za-z][\w/-]*)");
+        static readonly Regex TagRx = new Regex(@"(?<![\w&/#])#([\p{L}][\p{L}\p{M}\p{Nd}_/-]*)");
         static readonly Regex InlineRx = new Regex(@"!\[[^\]]*\]\([^)]*\)|\[([^\]]+)\]\([^)]*\)|\[\[([^\]|]+)\|?([^\]]*)\]\]|[*_`~]+");
 
         public static NoteDocument Parse(string text, string fileStem)
@@ -132,6 +164,9 @@ namespace KinetikNotes.Core
 
         void ApplyMeta()
         {
+            if (Meta.TryGetValue(DirectionKey, out var dir))
+                Direction = dir.Trim().ToLowerInvariant() switch
+                { "rtl" => NoteDirection.RightToLeft, "ltr" => NoteDirection.LeftToRight, _ => NoteDirection.Auto };
             if (Meta.TryGetValue("title", out var t)) Title = t.Trim();
             if (Meta.TryGetValue("color", out var c) || Meta.TryGetValue("colour", out c))
             {

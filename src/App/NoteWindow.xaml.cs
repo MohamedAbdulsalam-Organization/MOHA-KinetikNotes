@@ -41,6 +41,7 @@ namespace KinetikNotes
         public NoteWindow(NoteManager manager, NoteFile n)
         {
             InitializeComponent();
+            Header.FlowDirection = Footer.FlowDirection = AttachStrip.FlowDirection = DueBar.FlowDirection = Banner.FlowDirection = Loc.Flow;
             mgr = manager;
             note = n;
             autosave = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) };
@@ -84,7 +85,7 @@ namespace KinetikNotes
                 if (n.Revision != editRevision && !same)
                 {
                     changedElsewhere = true;
-                    ShowBanner("This note just changed in another app. When you finish, your version is kept as a separate note.");
+                    ShowBanner(Loc.Get("This note just changed in another app. When you finish, your version is kept as a separate note."));
                 }
                 RefreshChrome();
                 return;
@@ -100,7 +101,7 @@ namespace KinetikNotes
             foreach (var el in MarkdownView.Build(note, mgr.Settings.FontSize, line => mgr.ToggleTask(NoteKey, line), note.Doc.Locked))
                 ViewPanel.Children.Add(el);
             if (ViewPanel.Children.Count == 0)
-                ViewPanel.Children.Add(new TextBlock { Text = "Empty note. Double-click to write.", Foreground = (Brush)FindResource("Muted"), FontSize = 13 });
+                ViewPanel.Children.Add(new TextBlock { Text = Loc.Get("Empty note. Double-click to write."), Foreground = (Brush)FindResource("Muted"), FontSize = 13 });
         }
 
         /// <summary>After a theme or text-size change: redraw everything.</summary>
@@ -130,7 +131,8 @@ namespace KinetikNotes
             var place = mgr.Place(NoteKey);
             bool due = mgr.IsDue(NoteKey);
             IndexText.Text = "N°" + place.Number.ToString("00");
-            TitleText.Text = d.Title.ToUpperInvariant();
+            TitleText.Text = d.Title;
+            TitleText.FlowDirection = (NoteDocument.FirstStrongDirection(d.Title) ?? d.ResolveDirection()) == NoteDirection.RightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
             ColourRule.Background = Palette.Brush(d.Color);
             Card.Background = Palette.Fill(d, "Panel");
             var face = NoteStyle.Family(d.Font);
@@ -146,27 +148,27 @@ namespace KinetikNotes
             BellIcon.Visibility = due ? Visibility.Visible : Visibility.Collapsed;
             foreach (var b in new[] { TopButton, RollButton, MenuButton, HideButton }) b.Foreground = due ? onAccent : (Brush)FindResource("Muted");
             if (!due && d.OnTop) TopButton.Foreground = (Brush)FindResource("AccentText");
-            DueText.Text = "Due now · " + (d.Remind?.ToString("HH:mm") ?? "") + (d.Repeat.Length > 0 ? " · repeats " + d.Repeat : "");
+            DueText.Text = Loc.Get("Due now · ") + (d.Remind?.ToString("HH:mm") ?? "") + (d.Repeat.Length > 0 ? Loc.Get(" · repeats ") + Loc.Repeat(d.Repeat) : "");
             DueBar.Visibility = due && !place.Rolled ? Visibility.Visible : Visibility.Collapsed;
 
             AttachStrip.Visibility = d.Attach.Length > 0 && !place.Rolled ? Visibility.Visible : Visibility.Collapsed;
-            AttachText.Text = "Attached to " + AttachRule.Describe(d.Attach);
+            AttachText.Text = Loc.Get("Attached to ") + AttachRule.Describe(d.Attach);
 
             var body = place.Rolled ? Visibility.Collapsed : Visibility.Visible;
             BodyHost.Visibility = body;
             Footer.Visibility = body;
             Grip.Visibility = body == Visibility.Visible && !d.Locked ? Visibility.Visible : Visibility.Collapsed;
             RollIcon.RenderTransform = place.Rolled ? new RotateTransform(180, 7, 4) : Transform.Identity;
-            RollButton.ToolTip = place.Rolled ? "Unroll" : "Roll up";
+            RollButton.ToolTip = place.Rolled ? Loc.Get("Unroll") : Loc.Get("Roll up");
             Header.Cursor = d.Locked ? Cursors.Arrow : Cursors.SizeAll;
 
-            FooterLeft.Text = d.Tasks > 0 ? $"{d.DoneTasks} / {d.Tasks} done" : d.Tags.Count > 0 ? string.Join("  ", d.Tags.Take(3).Select(t => "#" + t)) : (note.Folder.Length > 0 ? note.Folder : "");
+            FooterLeft.Text = d.Tasks > 0 ? Loc.Format("{0} / {1} done", d.DoneTasks, d.Tasks) : d.Tags.Count > 0 ? string.Join("  ", d.Tags.Take(3).Select(t => "#" + t)) : (note.Folder.Length > 0 ? note.Folder : "");
             string right;
-            if (d.Locked) right = "Locked";
-            else if (d.Remind.HasValue && !due) right = "Remind " + Reminders.Describe(d.Remind.Value, DateTime.Now) + (d.Repeat.Length > 0 ? " · " + d.Repeat : "");
-            else if (d.Due.HasValue) right = "Due " + d.Due.Value.ToString("ddd d MMM");
-            else right = "Edited " + Friendly(note.Modified);
-            if (mgr.GroupSize(NoteKey) > 1) right = "Group · " + right;
+            if (d.Locked) right = Loc.Get("Locked");
+            else if (d.Remind.HasValue && !due) right = Loc.Get("Remind ") + Loc.DescribeReminder(d.Remind.Value, DateTime.Now) + (d.Repeat.Length > 0 ? " · " + Loc.Repeat(d.Repeat) : "");
+            else if (d.Due.HasValue) right = Loc.Get("Due ") + d.Due.Value.ToString("ddd d MMM", Loc.DisplayCulture);
+            else right = Loc.Get("Edited ") + Friendly(note.Modified);
+            if (mgr.GroupSize(NoteKey) > 1) right = Loc.Get("Group · ") + right;
             FooterRight.Text = right;
             Topmost = d.OnTop || d.Attach.Length > 0 || due || IsDocked;
             if (IsDocked) RollButton.Visibility = Visibility.Collapsed;
@@ -177,9 +179,9 @@ namespace KinetikNotes
         {
             var now = DateTime.Now;
             if (t.Date == now.Date) return t.ToString("HH:mm");
-            if (t.Date == now.Date.AddDays(-1)) return "yesterday";
-            if (t > now.AddDays(-6)) return t.ToString("ddd");
-            return t.ToString("d MMM");
+            if (t.Date == now.Date.AddDays(-1)) return Loc.Get("yesterday");
+            if (t > now.AddDays(-6)) return t.ToString("ddd", Loc.DisplayCulture);
+            return t.ToString("d MMM", Loc.DisplayCulture);
         }
 
         void ShowBanner(string? text)
@@ -232,6 +234,7 @@ namespace KinetikNotes
             editRevision = note.Revision;
             changedElsewhere = false;
             editor.Text = note.Doc.Body;
+            editor.FlowDirection = note.Doc.ResolveDirection() == NoteDirection.RightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
             dirty = false;
             editing = true;
             ViewScroll.Visibility = Visibility.Collapsed;
@@ -282,8 +285,8 @@ namespace KinetikNotes
                 mgr.Reload(NoteKey);
                 editRevision = note.Revision;
             }
-            catch (IOException ex) { ShowBanner("Couldn't save: " + ex.Message); }
-            catch (UnauthorizedAccessException ex) { ShowBanner("Couldn't save: " + ex.Message); }
+            catch (IOException ex) { ShowBanner(Loc.Get("Couldn't save: ") + ex.Message); }
+            catch (UnauthorizedAccessException ex) { ShowBanner(Loc.Get("Couldn't save: ") + ex.Message); }
         }
 
         void Editor_Key(object sender, KeyEventArgs e)
@@ -387,7 +390,7 @@ namespace KinetikNotes
                     md.Append(Link(dest, PictureTypes.Contains(ext.ToLowerInvariant())));
                 }
             }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { mgr.Notify("Couldn't add the file: " + ex.Message); }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { mgr.Notify(Loc.Get("Couldn't add the file: ") + ex.Message); }
             if (md.Length > 0) InsertMarkdown(md.ToString());
         }
 
@@ -406,12 +409,12 @@ namespace KinetikNotes
                 }
                 InsertMarkdown(Link(file, true));
             }
-            catch (IOException ex) { mgr.Notify("Couldn't add the picture: " + ex.Message); }
+            catch (IOException ex) { mgr.Notify(Loc.Get("Couldn't add the picture: ") + ex.Message); }
         }
 
         void AddFilesDialog()
         {
-            var dlg = new Microsoft.Win32.OpenFileDialog { Multiselect = true, Title = "Add pictures or files to this note" };
+            var dlg = new Microsoft.Win32.OpenFileDialog { Multiselect = true, Title = Loc.Get("Add pictures or files to this note") };
             if (dlg.ShowDialog(this) == true) AddFiles(dlg.FileNames);
         }
 
@@ -552,29 +555,43 @@ namespace KinetikNotes
         {
             var d = note.Doc;
             var m = new ContextMenu();
-            m.Items.Add(Menus.Item("Edit", () => BeginEdit(false), "Enter", enabled: !d.Locked));
+            m.Items.Add(Menus.Item(Loc.Get("Edit"), () => BeginEdit(false), "Enter", enabled: !d.Locked));
             NoteStyle.AddTo(m, mgr, NoteKey, d);
-            m.Items.Add(Menus.Item("Add picture or file…", AddFilesDialog, "Ctrl+V", enabled: !d.Locked));
-            m.Items.Add(Menus.Item("Always on top", () => mgr.SetMeta(NoteKey, "ontop", d.OnTop ? null : "true"), isChecked: d.OnTop));
-            m.Items.Add(Menus.Item("Lock", () => mgr.SetMeta(NoteKey, "locked", d.Locked ? null : "true"), isChecked: d.Locked));
+            m.FlowDirection = Loc.Flow;
+            var direction = new MenuItem { Header = Loc.Arabic ? "اتجاه النص" : "Text direction", IsEnabled = !d.Locked };
+            void AddDirection(NoteDirection mode, string ar, string en) =>
+                direction.Items.Add(Menus.Item(Loc.Arabic ? ar : en, () =>
+                {
+                    if (editing) EndEdit();
+                    if (note.Doc.Locked || note.Doc.Direction == mode) return;
+                    mgr.SetMeta(NoteKey, NoteDocument.DirectionKey, mode switch
+                    { NoteDirection.RightToLeft => "rtl", NoteDirection.LeftToRight => "ltr", _ => null });
+                }, isChecked: d.Direction == mode));
+            AddDirection(NoteDirection.Auto, "تلقائي", "Automatic");
+            AddDirection(NoteDirection.RightToLeft, "من اليمين إلى اليسار", "Right to left");
+            AddDirection(NoteDirection.LeftToRight, "من اليسار إلى اليمين", "Left to right");
+            m.Items.Add(direction);
+            m.Items.Add(Menus.Item(Loc.Get("Add picture or file…"), AddFilesDialog, "Ctrl+V", enabled: !d.Locked));
+            m.Items.Add(Menus.Item(Loc.Get("Always on top"), () => mgr.SetMeta(NoteKey, "ontop", d.OnTop ? null : "true"), isChecked: d.OnTop));
+            m.Items.Add(Menus.Item(Loc.Get("Lock"), () => mgr.SetMeta(NoteKey, "locked", d.Locked ? null : "true"), isChecked: d.Locked));
             m.Items.Add(new Separator());
-            m.Items.Add(Menus.Item(d.Remind.HasValue ? "Reminder · " + Reminders.Describe(d.Remind.Value, DateTime.Now) + "…" : "Remind me…", () => new ReminderDialog(mgr, NoteKey) { Owner = this }.ShowDialog()));
-            m.Items.Add(Menus.Item(d.Attach.Length > 0 ? "Attached · change…" : "Attach to app or website…", () => new AttachDialog(mgr, NoteKey) { Owner = this }.ShowDialog()));
-            if (d.Attach.Length > 0) m.Items.Add(Menus.Item("Detach", () => mgr.Attach(NoteKey, null)));
+            m.Items.Add(Menus.Item(d.Remind.HasValue ? Loc.Get("Reminder · ") + Loc.DescribeReminder(d.Remind.Value, DateTime.Now) + "…" : Loc.Get("Remind me…"), () => new ReminderDialog(mgr, NoteKey) { Owner = this }.ShowDialog()));
+            m.Items.Add(Menus.Item(d.Attach.Length > 0 ? Loc.Get("Attached · change…") : Loc.Get("Attach to app or website…"), () => new AttachDialog(mgr, NoteKey) { Owner = this }.ShowDialog()));
+            if (d.Attach.Length > 0) m.Items.Add(Menus.Item(Loc.Get("Detach"), () => mgr.Attach(NoteKey, null)));
             m.Items.Add(EdgeMenu());
-            if (mgr.GroupSize(NoteKey) > 1) m.Items.Add(Menus.Item("Ungroup", () => mgr.Ungroup(NoteKey)));
-            else m.Items.Add(Menus.Item("Group with touching notes", () => mgr.GroupTouching(NoteKey)));
+            if (mgr.GroupSize(NoteKey) > 1) m.Items.Add(Menus.Item(Loc.Get("Ungroup"), () => mgr.Ungroup(NoteKey)));
+            else m.Items.Add(Menus.Item(Loc.Get("Group with touching notes"), () => mgr.GroupTouching(NoteKey)));
             m.Items.Add(new Separator());
-            m.Items.Add(Menus.Item("Show in library", () => mgr.ShowLibrary(NoteKey)));
-            m.Items.Add(Menus.Item("Open in default editor", () => mgr.OpenExternally(NoteKey)));
-            m.Items.Add(Menus.Item("Show in File Explorer", () => mgr.ShowInExplorer(NoteKey)));
-            m.Items.Add(Menus.Item("Copy text", () => { try { Clipboard.SetText(note.Doc.Body); } catch (System.Runtime.InteropServices.COMException) { } }));
-            m.Items.Add(Menus.Item("Duplicate", () => mgr.Duplicate(NoteKey)));
+            m.Items.Add(Menus.Item(Loc.Get("Show in library"), () => mgr.ShowLibrary(NoteKey)));
+            m.Items.Add(Menus.Item(Loc.Get("Open in default editor"), () => mgr.OpenExternally(NoteKey)));
+            m.Items.Add(Menus.Item(Loc.Get("Show in File Explorer"), () => mgr.ShowInExplorer(NoteKey)));
+            m.Items.Add(Menus.Item(Loc.Get("Copy text"), () => { try { Clipboard.SetText(note.Doc.Body); } catch (System.Runtime.InteropServices.COMException) { } }));
+            m.Items.Add(Menus.Item(Loc.Get("Duplicate"), () => mgr.Duplicate(NoteKey)));
             m.Items.Add(new Separator());
-            m.Items.Add(Menus.Item("Hide from desktop", () => mgr.SetVisible(NoteKey, false), "Esc"));
-            m.Items.Add(Menus.Item("Delete note…", () =>
+            m.Items.Add(Menus.Item(Loc.Get("Hide from desktop"), () => mgr.SetVisible(NoteKey, false), "Esc"));
+            m.Items.Add(Menus.Item(Loc.Get("Delete note…"), () =>
             {
-                if (MessageBox.Show(this, "Delete “" + d.Title + "”?\n\nThe file is moved to the .kinetik-recovery folder beside it, so you can get it back.", "Kinetik Notes", MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK)
+                if (MessageBox.Show(this, Loc.Get("Delete “") + d.Title + Loc.Get("”?\n\nThe file is moved to the .kinetik-recovery folder beside it, so you can get it back."), Loc.Get("Kinetik Notes"), MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK)
                     mgr.Delete(NoteKey);
             }));
             m.Opened += (s, e) => menuOpen = true;

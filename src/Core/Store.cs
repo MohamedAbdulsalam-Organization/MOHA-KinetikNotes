@@ -178,6 +178,7 @@ namespace KinetikNotes.Core
 
     public sealed class AppSettings
     {
+        public string Language { get; set; } = "ar";
         public string Folder { get; set; } = "";
         public bool Subfolders { get; set; } = true;
         public string Theme { get; set; } = "Runner dark";   // Signal dark, Signal light, Runner dark, Runner light, Runner cyan
@@ -199,6 +200,7 @@ namespace KinetikNotes.Core
 
         public void Sanitize()
         {
+            if (Language != "en") Language = "ar";
             if (!ThemeNames.Contains(Theme, StringComparer.OrdinalIgnoreCase)) Theme = "Runner dark";
             if (!NoteDocument.Colours.Contains(DefaultColour)) DefaultColour = "white";
             SnapDistance = Math.Clamp(SnapDistance, 0, 60); SnapGap = Math.Clamp(SnapGap, 0, 40);

@@ -32,6 +32,7 @@ namespace KinetikNotes
             File.WriteAllText(Path.Combine(notes, "Must have.md"), "---\ncolor: orange\nbg: orange\nfont: Georgia\ntags: [kinetik, dev]\n---\n# Must have\n\n- Snap to edges + notes\n- **Markdown** + checklists\n- Paste `screenshots`\n- Tray + hotkeys\n");
             File.WriteAllText(Path.Combine(notes, "Teaching", "DVC262 feedback.md"), "---\ncolor: teal\nfont: Cascadia Mono\nattach: \"title:*Kinetik Notes*\"\nremind: " + NoteDocument.FormatDateTime(DateTime.Now.AddDays(2)) + "\n---\n# DVC262 wireframe feedback\n\n> Group B, common issues\n\n1. Nav labels don't match page titles\n2. Touch targets under 44 px\n3. No empty state for search\n\nSee [the brief](https://example.com) #jmc #feedback\n");
             File.WriteAllText(Path.Combine(notes, "Ideas.md"), "---\ncolor: indigo\nfont: Segoe Print\nontop: true\n---\n# 📋 Assessment due dates this term\n\n- Git sync\n- Local MCP server\n- Browser clipper\n\n```\ncode block\n```\n\n---\n\nPlain paragraph with *italic* and ~~struck~~ text.\n");
+            File.WriteAllText(Path.Combine(notes, "ملاحظة اختبار.md"), "# مراجعة ERPNext v16\n\n- [ ] افحص PO-2026-00145 #متابعة\n\nLeft to right with العربية.\n\nراجع `C:\\Projects` ثم https://example.com/guide\n");
             var settings = new AppSettings { Folder = notes, Migrated2x = true, Subfolders = true, ShowHideHotkey = false, QuickNoteHotkey = true, LibraryHotkey = false };
             Json.Save(Path.Combine(root, "data", "settings.json"), settings);
             File.WriteAllText(LogPath, "self-test " + App.Version + " " + DateTime.Now.ToString("s") + "\n");
@@ -57,7 +58,7 @@ namespace KinetikNotes
             {
                 await Task.Delay(2500);
                 var windows = mgr.OpenWindows.Where(w => w.IsVisible).ToList();
-                Check(mgr.Notes.Count == 5, "5 notes loaded (" + mgr.Notes.Count + ")");
+                Check(mgr.Notes.Count == 6, "6 notes loaded (" + mgr.Notes.Count + ")");
                 Check(windows.Count >= 3, "note windows shown (" + windows.Count + ")");
                 Check(mgr.IsDue("Send invoice.md"), "due reminder fired");
                 Desktop(mgr, "01-desktop.png");
@@ -86,6 +87,16 @@ namespace KinetikNotes
                 var toast = Application.Current.Windows.OfType<ReminderToast>().FirstOrDefault();
                 Check(toast != null, "reminder pop-up open");
                 Shot(toast!, "07-toast.png", "Desktop");
+
+                var mixed = mgr.Get("ملاحظة اختبار.md")!;
+                Check(mixed.Doc.Tags.Contains("متابعة"), "Arabic filename and tag loaded");
+                var mixedWindow = mgr.WindowFor(mixed.Key)!;
+                Shot(mixedWindow, "18-mixed-preview.png", "Desktop");
+                mixedWindow.BeginEdit(false);
+                await Task.Delay(500);
+                Shot(mixedWindow, "19-mixed-editor.png", "Desktop");
+                mixedWindow.EndEdit();
+                Check(File.ReadAllText(mixed.Path).Contains("PO-2026-00145 #متابعة"), "mixed body preserved");
 
                 // Tick a task through the window path and check the file.
                 var week = mgr.Get("Week 50.md")!;

@@ -56,7 +56,7 @@ namespace KinetikNotes
         public void Start()
         {
             OpenFolder();
-            tray = new Tray("Kinetik Notes", ToggleAll, BuildTrayMenu);
+            tray = new Tray(Loc.Get("Kinetik Notes"), ToggleAll, BuildTrayMenu);
             hotkeys = new Hotkeys();
             hotkeys.Pressed += OnHotkey;
             RegisterHotkeys();
@@ -192,7 +192,7 @@ namespace KinetikNotes
                 Reload(key);
                 return true;
             }
-            catch (NoteConflictException ex) { Reload(key); Notify(ex.Message + " The note has been refreshed; try again."); }
+            catch (NoteConflictException ex) { Reload(key); Notify(ex.Message + Loc.Get(" The note has been refreshed; try again.")); }
             catch (IOException ex) { Notify(ex.Message); }
             catch (UnauthorizedAccessException ex) { Notify(ex.Message); }
             return false;
@@ -204,7 +204,7 @@ namespace KinetikNotes
         /// <summary>Saves an edited body. Throws NoteConflictException if the file changed since <paramref name="revision"/>.</summary>
         public string SaveBody(string key, string revision, string body)
         {
-            var n = Get(key) ?? throw new IOException("The note no longer exists.");
+            var n = Get(key) ?? throw new IOException(Loc.Get("The note no longer exists."));
             var rev = SafeFile.Update(n.Path, revision, t => NoteDocument.WithBody(t, body));
             var fresh = store.Load(n.Path);
             if (fresh != null) { notes[key] = fresh; NotesChanged?.Invoke(); }
@@ -217,17 +217,17 @@ namespace KinetikNotes
             var n = Get(key);
             if (n == null) return;
             var path = SafeFile.CreateNew(Path.GetDirectoryName(n.Path)!, NoteDocument.StemOf(n.Path) + " (my edit " + DateTime.Now.ToString("HHmm") + ")", body);
-            Notify("Another app changed “" + n.Doc.Title + "” while you were editing. Your version was saved as " + Path.GetFileName(path) + ".");
+            Notify(Loc.Get("Another app changed “") + n.Doc.Title + Loc.Get("” while you were editing. Your version was saved as ") + Path.GetFileName(path) + ".");
         }
 
         public string? NewNote(string? text = null, string? folder = null, bool edit = true, bool show = true)
         {
             var dir = string.IsNullOrEmpty(folder) ? store.Root : Path.Combine(store.Root, folder);
-            text ??= Settings.Template;
+            text ??= Loc.Arabic && Settings.Template == "# New note\n\n- [ ] " ? "# ملاحظة جديدة\n\n- [ ] " : Settings.Template;
             if (Settings.DefaultColour != "white" && !text.StartsWith("---")) text = NoteDocument.SetMeta(text, "color", Settings.DefaultColour);
-            var title = NoteDocument.Parse(text, "New note").Title;
+            var title = NoteDocument.Parse(text, Loc.Get("New note")).Title;
             string path;
-            try { path = SafeFile.CreateNew(dir, title == "New note" ? "New note" : title, text); }
+            try { path = SafeFile.CreateNew(dir, title, text); }
             catch (IOException ex) { Notify(ex.Message); return null; }
             var n = store.Load(path);
             if (n == null) return null;
@@ -285,10 +285,10 @@ namespace KinetikNotes
         public static void Shell(string target)
         {
             try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
-            catch (System.ComponentModel.Win32Exception ex) { MessageBox.Show(ex.Message, "Kinetik Notes"); }
+            catch (System.ComponentModel.Win32Exception ex) { MessageBox.Show(ex.Message, Loc.Get("Kinetik Notes")); }
         }
 
-        public void Notify(string message) => MessageBox.Show(message, "Kinetik Notes", MessageBoxButton.OK, MessageBoxImage.Information);
+        public void Notify(string message) => MessageBox.Show(message, Loc.Get("Kinetik Notes"), MessageBoxButton.OK, MessageBoxImage.Information);
 
         // ------------------------------------------------------------------ windows on the desktop
 
@@ -404,7 +404,7 @@ namespace KinetikNotes
                 foreach (var kv in windows)
                     if (kv.Value.IsVisible && !kv.Value.IsDocked && !members.Contains(kv.Key) && Snapping.Touching(box, kv.Value.CardBox, 3)) { members.Add(kv.Key); queue.Enqueue(kv.Key); }
             }
-            if (members.Count < 2) { Notify("Snap another note against this one first, edge to edge, then group them."); return; }
+            if (members.Count < 2) { Notify(Loc.Get("Snap another note against this one first, edge to edge, then group them.")); return; }
             foreach (var k in members) Place(k).Group = group;
             foreach (var k in members) if (windows.TryGetValue(k, out var w)) w.RefreshChrome();
             SaveLayoutSoon();
@@ -640,7 +640,7 @@ namespace KinetikNotes
             if (Settings.ShowHideHotkey) { if (!hotkeys.Register(HotkeyShowHide, ca, 0x4E)) failed.Add("Ctrl+Alt+N"); } else hotkeys.Unregister(HotkeyShowHide);
             if (Settings.QuickNoteHotkey) { if (!hotkeys.Register(HotkeyQuick, ca, 0x20)) failed.Add("Ctrl+Alt+Space"); } else hotkeys.Unregister(HotkeyQuick);
             if (Settings.LibraryHotkey) { if (!hotkeys.Register(HotkeyLibrary, ca, 0x4C)) failed.Add("Ctrl+Alt+L"); } else hotkeys.Unregister(HotkeyLibrary);
-            if (tray != null) tray.Text = failed.Count == 0 ? "Kinetik Notes " + App.Version : "Kinetik Notes: " + string.Join(", ", failed) + " in use";
+            if (tray != null) tray.Text = failed.Count == 0 ? "MOHA-KinetikNotes " + App.Version : "MOHA-KinetikNotes: " + string.Join(", ", failed) + (Loc.Arabic ? " مستخدمة بالفعل" : " in use");
         }
 
         void OnHotkey(int id)
@@ -657,8 +657,8 @@ namespace KinetikNotes
             {
                 using (var k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"))
                 {
-                    if (on && Environment.ProcessPath != null) k.SetValue("Kinetik Notes", "\"" + Environment.ProcessPath + "\"");
-                    else if (k.GetValue("Kinetik Notes") != null) k.DeleteValue("Kinetik Notes");
+                    if (on && Environment.ProcessPath != null) k.SetValue("MOHA-KinetikNotes", "\"" + Environment.ProcessPath + "\"");
+                    else if (k.GetValue(Loc.Get("Kinetik Notes")) != null) k.DeleteValue(Loc.Get("Kinetik Notes"));
                 }
             }
             catch (UnauthorizedAccessException) { }
@@ -668,16 +668,16 @@ namespace KinetikNotes
         ContextMenu BuildTrayMenu()
         {
             var m = new ContextMenu();
-            m.Items.Add(Menus.Item("New note", () => NewNote()));
-            m.Items.Add(Menus.Item("Quick note", QuickNote, Settings.QuickNoteHotkey ? "Ctrl+Alt+Space" : ""));
-            m.Items.Add(Menus.Item("Notes library", () => ShowLibrary(), Settings.LibraryHotkey ? "Ctrl+Alt+L" : ""));
+            m.Items.Add(Menus.Item(Loc.Get("New note"), () => NewNote()));
+            m.Items.Add(Menus.Item(Loc.Get("Quick note"), QuickNote, Settings.QuickNoteHotkey ? "Ctrl+Alt+Space" : ""));
+            m.Items.Add(Menus.Item(Loc.Get("Notes library"), () => ShowLibrary(), Settings.LibraryHotkey ? "Ctrl+Alt+L" : ""));
             m.Items.Add(new Separator());
-            m.Items.Add(Menus.Item(allHidden ? "Show notes" : "Hide notes", ToggleAll, Settings.ShowHideHotkey ? "Ctrl+Alt+N" : ""));
-            m.Items.Add(Menus.Item("Show every note", ShowEveryNote));
-            m.Items.Add(Menus.Item("Open notes folder", () => Shell(store.Root)));
+            m.Items.Add(Menus.Item(allHidden ? Loc.Get("Show notes") : Loc.Get("Hide notes"), ToggleAll, Settings.ShowHideHotkey ? "Ctrl+Alt+N" : ""));
+            m.Items.Add(Menus.Item(Loc.Get("Show every note"), ShowEveryNote));
+            m.Items.Add(Menus.Item(Loc.Get("Open notes folder"), () => Shell(store.Root)));
             m.Items.Add(new Separator());
-            m.Items.Add(Menus.Item("Settings", () => ShowLibrary(settingsPage: true)));
-            m.Items.Add(Menus.Item("Quit Kinetik Notes", () => Application.Current.Shutdown()));
+            m.Items.Add(Menus.Item(Loc.Get("Settings"), () => ShowLibrary(settingsPage: true)));
+            m.Items.Add(Menus.Item(Loc.Get("Quit Kinetik Notes"), () => Application.Current.Shutdown()));
             return m;
         }
     }
